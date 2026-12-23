@@ -17,7 +17,7 @@ spec:
       containers:
       - name: app
         image: hashicorp/http-echo:1.0
-        args: ["-listen=:5678", "-text=cart v2"]
+        args: ["-listen=:5678", "-text=cart v3"]
         ports:
         - name: http
           containerPort: 5678
