@@ -1,0 +1,115 @@
+apiVersion: kargo.akuity.io/v1alpha1
+kind: ProjectConfig
+metadata:
+  name: cart-release
+  namespace: cart-release
+spec:
+  promotionPolicies:
+  - stageSelector:
+      name: pre-prod
+    autoPromotionEnabled: true
+  - stageSelector:
+      name: prod
+    autoPromotionEnabled: false
+---
+apiVersion: kargo.akuity.io/v1alpha1
+kind: Warehouse
+metadata:
+  name: cart
+  namespace: cart-release
+spec:
+  subscriptions:
+  - git:
+      repoURL: https://github.com/Arsikman/cart-svc.git
+      commitSelectionStrategy: NewestTag
+      allowTagsRegexes:
+      - ^\d{4}\.\d{2}\.\d{2}(-\d+)?$
+---
+apiVersion: kargo.akuity.io/v1alpha1
+kind: PromotionTask
+metadata:
+  name: release
+  namespace: cart-release
+spec:
+  vars:
+  - name: envRepo
+    value: https://github.com/Arsikman/release-platform-env.git
+  - name: svcRepo
+    value: https://github.com/Arsikman/cart-svc.git
+  steps:
+  - uses: git-clone
+    config:
+      repoURL: ${{ vars.envRepo }}
+      checkout:
+      - branch: main
+        path: ./src
+      - branch: stage/${{ ctx.stage }}
+        create: true
+        path: ./out
+  - uses: git-clear
+    config:
+      path: ./out
+  - uses: copy
+    config:
+      inPath: ./src/apps/cart
+      outPath: ./out
+  - uses: yaml-update
+    config:
+      path: ./out/deployment.yaml
+      updates:
+      - key: spec.template.spec.containers.0.args.1
+        value: -text=cart ${{ commitFrom(vars.svcRepo).Tag }} in ${{ ctx.stage }}
+  - uses: git-commit
+    as: commit
+    config:
+      path: ./out
+      message: "${{ ctx.stage }}: cart ${{ commitFrom(vars.svcRepo).Tag }}"
+  - uses: git-push
+    config:
+      path: ./out
+  - uses: argocd-update
+    config:
+      apps:
+      - name: cart-${{ ctx.stage }}
+        sources:
+        - repoURL: ${{ vars.envRepo }}
+          desiredRevision: ${{ task.outputs.commit.commit }}
+---
+apiVersion: kargo.akuity.io/v1alpha1
+kind: Stage
+metadata:
+  name: pre-prod
+  namespace: cart-release
+spec:
+  requestedFreight:
+  - origin:
+      kind: Warehouse
+      name: cart
+    sources:
+      direct: true
+  promotionTemplate:
+    spec:
+      steps:
+      - task:
+          name: release
+        as: release
+---
+apiVersion: kargo.akuity.io/v1alpha1
+kind: Stage
+metadata:
+  name: prod
+  namespace: cart-release
+spec:
+  requestedFreight:
+  - origin:
+      kind: Warehouse
+      name: cart
+    sources:
+      stages:
+      - pre-prod
+  promotionTemplate:
+    spec:
+      steps:
+      - task:
+          name: release
+        as: release
