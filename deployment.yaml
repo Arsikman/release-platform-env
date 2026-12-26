@@ -23,7 +23,7 @@ spec:
         image: hashicorp/http-echo:1.0
         args:
         - -listen=:5678
-        - -text=cart 2026.12.26 in prod
+        - -text=cart 2026.12.26-2 in prod
         ports:
         - name: http
           containerPort: 5678
