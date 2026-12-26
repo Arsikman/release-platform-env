@@ -14,15 +14,22 @@ spec:
       labels:
         app: cart
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile: {type: RuntimeDefault}
       containers:
       - name: app
         image: hashicorp/http-echo:1.0
         args:
         - -listen=:5678
-        - -text=cart 2026.12.26 in pre-prod
+        - -text=cart 2026.12.26-2 in pre-prod
         ports:
         - name: http
           containerPort: 5678
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities: {drop: [ALL]}
         resources:
           requests: {cpu: 10m, memory: 16Mi}
           limits: {cpu: 50m, memory: 32Mi}
