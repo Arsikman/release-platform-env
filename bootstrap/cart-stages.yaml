@@ -1,0 +1,30 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: cart-stages
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+  - list:
+      elements:
+      - stage: pre-prod
+      - stage: prod
+  template:
+    metadata:
+      name: 'cart-{{.stage}}'
+      annotations:
+        kargo.akuity.io/authorized-stage: 'cart-release:{{.stage}}'
+    spec:
+      project: default
+      source:
+        repoURL: https://github.com/Arsikman/release-platform-env.git
+        targetRevision: 'stage/{{.stage}}'
+        path: .
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: '{{.stage}}'
+      syncPolicy:
+        syncOptions:
+        - CreateNamespace=true
