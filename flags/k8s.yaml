@@ -1,0 +1,95 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: flagd
+  namespace: flags-lab
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: flagd}
+  template:
+    metadata:
+      labels: {app: flagd}
+    spec:
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+      - name: flagd
+        image: ghcr.io/open-feature/flagd:v0.20.0
+        args: ["start", "--uri", "file:/etc/flagd/flags.json"]
+        ports:
+        - {name: grpc, containerPort: 8013}
+        - {name: health, containerPort: 8014}
+        readinessProbe:
+          httpGet: {path: /readyz, port: health}
+        volumeMounts:
+        - {name: flags, mountPath: /etc/flagd}
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities: {drop: [ALL]}
+        resources:
+          requests: {cpu: 20m, memory: 64Mi}
+          limits: {cpu: 200m, memory: 128Mi}
+      volumes:
+      - name: flags
+        configMap:
+          name: flags
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: flagd
+  namespace: flags-lab
+spec:
+  selector: {app: flagd}
+  ports:
+  - {name: grpc, port: 8013, targetPort: grpc}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cart
+  namespace: flags-lab
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: cart}
+  template:
+    metadata:
+      labels: {app: cart}
+    spec:
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+      - name: cart
+        image: cart-flags:0.1
+        env:
+        - {name: FLAGD_HOST, value: flagd}
+        - {name: FLAGD_PORT, value: "8013"}
+        ports:
+        - {name: http, containerPort: 8080}
+        readinessProbe:
+          tcpSocket: {port: http}
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities: {drop: [ALL]}
+        resources:
+          requests: {cpu: 20m, memory: 64Mi}
+          limits: {cpu: 200m, memory: 128Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cart
+  namespace: flags-lab
+spec:
+  selector: {app: cart}
+  ports:
+  - {port: 80, targetPort: http}
